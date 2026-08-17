@@ -1,7 +1,8 @@
 # NOTE-0002: P2 regionized ticking — parity-first discipline and findings
 
-**Status:** Open as of 2026-08-17 — parity suite green at E0; tick-ownership
-increment 1 landed behind `regionizedTicking` (default OFF)
+**Status:** Open as of 2026-08-17 — parity suite green at E0; increments 1
+(tick ownership, behind `regionizedTicking`, default OFF) and 2 (real
+chunk→region topology, always-on bookkeeping) landed
 **Supplements:** RFC-0001 §11 (P2), RFC-0005 (the equivalence definition —
 authoritative for what the suite asserts), RFC-0004 §2.5 (the ordering
 divergence the suite must eventually judge)
@@ -113,10 +114,24 @@ keep them in mind when extending the scenario:
 | Increment | Change | Equivalence class |
 |---|---|---|
 | 1 (done) | Whole-level serial ownership, server thread | E0 — green 2026-08-17 |
-| 2 | Region assignment from real chunk positions (chunk load/unload → `RegionManager`), still serial; owner routing becomes region mail | E0 |
+| 2 (done) | Real chunk→region mapping: per-level `RegionManager`s fed by chunk load/unload, merge-on-load, throttled between-tick splits; gated by the `p2regions` gametest (island/merge invariants) | bookkeeping only — ticking unchanged, parity re-verified 2026-08-17 |
 | 3 | Legacy lane: unverified mods' ticking serialized in vanilla order (Phase 4) | E0 |
-| 4 | Parallel region execution across independent regions | E1 (+ E2) |
+| 4 | Parallel region execution across independent regions; owner routing becomes region mail (only safe once region workers own the state a message touches — until then every async result must keep applying on the server thread via the global inbox) | E1 (+ E2) |
 | 5 | WS-10 intra-region sharding activation (RFC-0004) | E2 |
 
 WS-1's stalled 30% acceptance bar waits on increment 5's compounding: AI is
 only ~20% of the entity phase, so frequency-gating alone cannot reach it.
+
+### Increment 2 scoping note (why "bookkeeping only" is the honest label)
+
+The topology is real — fed by actual chunk load/unload, validated on real
+layouts, surfaced in `/weft status` next to the profiler's *hypothetical*
+partition — but the scheduler's own region set stays empty and `runOnOwner`
+still resolves to the global inbox (drained at INGEST on the server
+thread). Rerouting owner mail into region mailboxes now would deliver async
+results (e.g. WS-2 path fills) on MAIL-phase workers while vanilla still
+owns simulation — a race, not an increment. The feed is always-on rather
+than gated behind `regionizedTicking` because gating it would leave the
+mapping blind to chunks loaded while the flag was off; it is a map update
+per chunk load/unload, guarded by the nightly `loadgen_fresh_chunk_load`
+trend.
