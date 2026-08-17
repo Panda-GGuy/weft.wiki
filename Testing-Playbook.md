@@ -64,6 +64,29 @@ scenario (full stories in [[P2 Regionized Ticking]]):
   `bash scripts/neighbors/neighbor-boot-test.sh forgia 'regionized_ticking +REFUSED'`
   with `WEFT_CONFIG_TOML='regionizedTicking = true'`.
 
+## Player-bot lab (Mineflayer MCP, added 2026-08-17)
+
+`.mcp.json` (project scope) launches `minecraft-bot` — a Mineflayer bot
+(`WeftMCPBot`, offline auth) that joins the dev server at `127.0.0.1:25565`
+as a **real player**: natural-spawn centering, WS-1 distance tiers, despawn
+ranges, and chunk tickets all respond to it, unlike the gametest FakePlayer.
+Verified against NeoForge 21.1.248 / MC 1.21.1.
+
+Runbook:
+
+1. Prepare `weft-neoforge/run/server` once: `eula=true`, `server.properties`
+   with `online-mode=false`, `enable-rcon=true`, `rcon.port=25575`,
+   `rcon.password=weft-lab`.
+2. Boot the lab server (`gradlew :weft-neoforge:runServer -PwithNeoForge`)
+   **before** starting the Claude session — the MCP connects its bot at
+   session startup; if the server came up later, `/mcp reconnect`.
+3. Drive world state over RCON (`scripts/chaos/rcon.py 25575 weft-lab ...`)
+   and the bot through the `minecraft-bot` MCP tools; read results from
+   `run/server/logs/latest.log` and `/weft` commands.
+
+Do not run the bot during gametest-suite runs (different server instance,
+but keep experiments and gates separate on principle).
+
 ## Gametest environment gotchas (hard-won)
 
 - `run/gametest/config/weft-common.toml` persists across runs and overrides
