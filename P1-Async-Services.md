@@ -81,3 +81,64 @@ near-zero drift in real play, surfaced live in `/weft services`.
   (usually tiny) subset.
 - Second service target: async mob pathfinding — per-request rather than
   per-tick-refresh; validates the API shape against a harder workload.
+  **Done — see below (2026-08-16).**
+
+## Second consumer: async pathfinding (WS-2, commit e3c1274)
+
+Per-request, not per-tick-refresh, so it got its own runtime instead of
+`AsyncServiceRunner`: `PathService` (weft-services) — dedicated daemon
+workers, **per-requester single-flight** (a newer submit for the same mob
+supersedes a queued older one; superseded jobs are dropped without
+delivery), and an **owner-post channel**: a computed result is never
+delivered on a worker; it is posted as a `Message.Task` into the Weft
+scheduler's global inbox and runs at the next tick's INGEST on the server
+thread. Smoke-checked: computed off-thread, not applied before the
+boundary, applied exactly once, owner thread only.
+
+### Design decisions
+
+- **Vanilla evaluator, Weft scheduling.** The adapter does not replace node
+  evaluation: `PathNavigationAsyncMixin` wraps the `PathFinder.findPath`
+  call inside `createPath(Set,...)` and runs *vanilla's own* per-mob
+  `PathFinder` on a path worker, over the `PathNavigationRegion` vanilla
+  already captured on the server thread. Modded `NodeEvaluator` overrides
+  keep working; per-navigation instances + single-flight per mob id mean no
+  instance is ever touched by two threads.
+- **`AsyncPath` continuation.** The wrap returns a `Path` subclass
+  immediately; while pending it delegates every read to the mob's previous
+  path (chase repaths do not stutter) or a one-node stand-still stub;
+  `fill()` (server thread, tick boundary) swaps in the result. `sameAs()`
+  is identity — `moveTo` must adopt the new object or fills would go
+  nowhere. A no-path result becomes an empty, immediately-done path:
+  vanilla's own "null path" recovery behavior.
+- **Accepted staleness:** the captured region reads live chunk sections; a
+  block changed mid-compute can leave one stale node — self-corrects on the
+  next repath (same call Pufferfish/Petal made). Known quirk: `/debug`
+  profiling logs thread warnings from off-thread computes.
+- **Engine-native pathfinder landed alongside** (`dev.weft.services.path`,
+  pure Java, for P2 when the engine owns ticking): `GridPathfinder` (A*),
+  `HierarchicalPathfinder` (coarse chunk-corridor A* + per-leg refinement +
+  flat-grid fallback — the fallback bears the correctness burden, so probes
+  can be cheap), `FlowField`/`FlowFieldCache` (one Dijkstra flood serves a
+  horde). 20 unit tests.
+
+### Evidence (JMH, 16-core)
+
+- Hierarchical vs flat A*, 430-block path over 8%-obstructed ground:
+  **480 µs vs 14.6 ms (30x)**.
+- 300-mob horde to one target: shared flow field **10.0 ms vs 41.0 ms**
+  per-mob A* (4.1x), recomputing the flood every call — cache reuse across
+  ticks widens it.
+- A* facts worth remembering: on open ground a *straight-line* query is
+  A*'s best case (visits ≈ path length; the hierarchy cannot beat it — the
+  wins are on diagonals, ties, and obstructions), and Manhattan is the
+  exact heuristic for a 4-connected grid (euclidean under-estimates and
+  explodes the tie band).
+
+### Open toward acceptance
+
+- In-game: 300-zombie stress world main-thread reduction + behavior sanity
+  (goal flicker from optimistic `canReach()` while pending is the thing to
+  watch). Ships off (`asyncPathfinding = false`) until then.
+- Flow-field + hierarchical wiring into the adapter is deliberately NOT
+  done: vanilla-evaluator parity first, engine-native compute at P2.
