@@ -55,7 +55,9 @@ construction; what it buys is the seams, now real and gated:
 
 Owner ids are reserved from `RegionManager`'s counter but deliberately not
 entered into the chunk→region map: owner routing still resolves to the
-global inbox, exactly as in P1. Increment 2 changes that, not increment 1.
+global inbox, exactly as in P1 (and still after increment 2 - the
+parallel-regions increment is what reroutes owner mail; see the scoping
+note below).
 
 ## Findings the harness caught (before Weft was ever judged)
 
