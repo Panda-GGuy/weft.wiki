@@ -108,8 +108,9 @@ keep them in mind when extending the scenario:
   yet, so today it gates the vanilla-compatible-saves tenet) and
   `neighbors.yml` (R7 matrix: stub lowcodefml jars carrying neighbor modids
   exercise the production ladder end-to-end with zero network dependence).
-  Both authored 2026-08-17; **unproven until their first scheduled runs go
-  green**.
+  Both proven green on their first dispatched runs (2026-08-17): chaos
+  recovered cleanly from 4 kill -9 torn saves at 60-600ms delays; all four
+  neighbor cells asserted their postures. Nightly from here.
 
 ## Increment plan (each parity-gated before it can be enabled)
 

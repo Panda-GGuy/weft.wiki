@@ -29,7 +29,7 @@ findings, and playbooks.
 | P1 async services (`/weft services`) | ✅ **complete** — spawn-density scan authoritative by default, async pathfinding on by default; exit measured at −5.0% full-tick MSPT (p95 −7%) same-run A/B |
 | P2 regionized ticking + legacy lane | 🔨 **open** — vanilla-parity suite (RFC-0005) green at bit-identical E0; tick-ownership increment 1 landed behind `regionizedTicking` (default OFF) |
 | WS-10 entity sharding | engine-proven (6.5x, one region), ships off until the parity suite judges it at class E2 |
-| Kill −9 save recoverability + R7 neighbor CI | authored 2026-08-17, first scheduled runs pending — treat as unproven until green |
+| Kill −9 save recoverability + R7 neighbor CI | ✅ first runs green (dispatched 2026-08-17): clean recovery from 4 torn saves; all 4 neighbor cells asserted |
 
 Releases are built by CI on `v*` tags — see
 [Releases](https://github.com/Panda-GGuy/weft/releases). Requires
