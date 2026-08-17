@@ -9,8 +9,73 @@ paste, set Repeat + Always Active.
 ```
 /weft report      – P0 regionizability report (chat + weft-report.txt)
 /weft services    – P1 service status: parity, census drift, failures
+/weft status      – RFC-0003 module posture table (incl. regionized_ticking + owned-section counters)
 /weft profile on|off – toggle profiling (runtime only)
 ```
+
+## Headless suites (the validation authority is CI; these run it locally)
+
+```
+./gradlew build                                        # core: engine/api/sandbox/services unit tests
+./gradlew :weft-neoforge:runGameTestServer -PwithNeoForge   # full gametest suite incl. hard gates
+./gradlew :weft-engine:jmh :weft-services:jmh          # JMH benches (nightly regression-gated)
+```
+
+The gametest server runs at several hundred ticks per second headless; the
+whole suite is minutes, not hours. Hard gates: `ws1BehaviorParityNearPlayers`,
+`spawnDensityAuthoritativeParity`, `botJoinMoveAndLoadChunks`, and the P2
+`regionizedTickingVanillaParity`. Measurement tests are `required = false`
+so nightly trends record even when a bar is missed (WS-1's 30% bar is the
+standing example).
+
+## P2 vanilla-parity suite (batch `p2parity`)
+
+Three runs of the identical scenario on one server: vanilla, vanilla again
+(the control — digests must match bit-identically or the harness itself is
+declared broken), then `regionizedTicking` active. On any failure the full
+digest is dumped to `run/gametest/parity-digest-debug.txt` (one entry per
+line, diff-friendly) and the failure message carries the first ~12 differing
+entries.
+
+Pitfalls the suite already caught — respect them when extending the
+scenario (full stories in [[P2 Regionized Ticking]]):
+
+- Force-load chunks **before** reading heightmaps (`getHeight` on an
+  unloaded column returns world-min; the arena once built at bedrock and
+  the control matched identical emptiness).
+- Nothing in the scenario may observably depend on `level.random` — vanilla
+  shuffles the global ticking-chunk list with it every tick, so its draw
+  position is not reproducible across runs. Droppers dispense into
+  containers, never into the air. Mob AI is fine (per-entity RNGs, seeded).
+- Redstone wire does not power side neighbors: comparator → solid block for
+  pistons, comparator pointed straight into droppers.
+- Entity ids leak into vanilla behavior: the suite pins the id counter per
+  run; new entity spawns must happen in deterministic order.
+
+## Chaos / neighbor CI (first runs pending — verify they went green)
+
+- `chaos.yml` (nightly 03:47 UTC): dedicated server, forceloaded plate,
+  `save-all` then `kill -9` mid-save ×4, final boot must show no
+  corrupt-chunk log damage. Local (Linux/WSL only — needs /proc):
+  `bash scripts/chaos/kill-save-test.sh`.
+- `neighbors.yml` (nightly 04:17 UTC): boots with stub modid jars
+  (spark/lithium cooperate, asyncpathfinding yields WS-2, forgia REFUSES
+  with `regionizedTicking = true`). Local:
+  `bash scripts/neighbors/neighbor-boot-test.sh forgia 'regionized_ticking +REFUSED'`
+  with `WEFT_CONFIG_TOML='regionizedTicking = true'`.
+
+## Gametest environment gotchas (hard-won)
+
+- `run/gametest/config/weft-common.toml` persists across runs and overrides
+  changed config **defaults** — delete it when flipping a default.
+- GameTestServer runs difficulty NORMAL with `doMobSpawning=false`; tests
+  that flip the gamerule must sweep non-persistent mobs afterwards
+  (snapshot-then-discard — discarding while iterating `getAllEntities`
+  corrupts entity sections).
+- Test structures are placed at far-flung random coordinates per batch; all
+  batches share one server and world, so every test must tear down its own
+  state (forced chunks, populations, module actives via
+  `WeftModules.resolve()`).
 
 ## Block-entity load (profiler attribution + client-thread regression)
 

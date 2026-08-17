@@ -1,6 +1,6 @@
 # NOTE-0001: P1 async services — design decisions and findings
 
-**Status:** Implemented (shadow mode) as of 2026-08-16
+**Status:** P1 COMPLETE as of 2026-08-17 (see closing section at the end)
 **Supplements:** RFC-0001 §11 (P1), §2 (Pufferfish/Petal row)
 **Rule:** RFC-0001 stays authoritative; this note records the concrete design
 chosen for P1 and the evidence gathered, for eventual folding into RFC draft 2.
@@ -142,3 +142,37 @@ boundary, applied exactly once, owner thread only.
   watch). Ships off (`asyncPathfinding = false`) until then.
 - Flow-field + hierarchical wiring into the adapter is deliberately NOT
   done: vanilla-evaluator parity first, engine-native compute at P2.
+
+## P1 closed out (2026-08-17)
+
+Everything the sections above left open is now resolved; recorded here so
+this note is a finished story rather than a stale plan.
+
+- **Spawn-density went authoritative by default** (`spawnDensityMode =
+  AUTHORITATIVE`): the previous tick's off-thread result is handed to
+  vanilla as a real `SpawnState`; any tick the result is not exactly one
+  tick fresh falls back to vanilla's synchronous scan (fail-soft), and a
+  verify tick every 200 runs vanilla anyway and diffs, so parity evidence
+  keeps accumulating in production.
+- **The graduation gate caught a real bug before ship** -- the founding
+  lesson for P2's parity-suite-first discipline: the capture originally
+  gated chunks on `getChunkNow` (chunk STATUS), but vanilla's scan gates on
+  the completed **full-chunk future** (`getFullChunk`). On a freshly
+  force-loaded world that over-counted 400 vs 115. The capture now queries
+  through vanilla's own gate, quirks included.
+- **WS-2 async pathfinding shipped ON** after its acceptance world: the
+  300-zombie sealed-keep maze (every horde repath runs A* to its
+  visited-node budget) measured **~50-59% entity-phase reduction** same-run
+  A/B; the flat-world trend line stays ~0-6% (the earlier cross-run
+  "-18.3% alone" reading was mostly run-to-run variance) and doubles as
+  the "async costs nothing where it cannot help" watchdog.
+- **P1 exit criterion met**: same-run end-to-end A/B on the stock benchmark
+  world (2500 cap-countable passive mobs), full-tick MSPT:
+  **25.35 -> 24.08 ms/tick (-5.0%), p95 31.5 -> 29.3 ms** with P1 services
+  at shipping defaults vs all-off; 298/300 ticks served async. Honest
+  framing: the win scales with how much of the tick the scan + pathfinding
+  are; a real Create pack itemizes `create_state` at 12.3% of attributed
+  cost.
+- The engine-native pathfinder (hierarchical + flow fields) remains staged
+  for P2, where the engine owns real ticking -- see
+  [[P2 Regionized Ticking]].
